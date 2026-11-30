@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote Interface</title>
+<style>
+  :root{
+    --bg:#0d1424; --panel:#131c31; --field:#0a1020; --line:#26365a; --hover:#1c2947;
+    --txt:#dbe6fb; --soft:#b9c8e6; --muted:#7f93b6; --accent:#22d3ee; --on-accent:#03121f;
+    --green:#34d399; --red:#f87171; --amber:#fbbf24;
+    --mono:ui-monospace,"Cascadia Mono",Consolas,"Ubuntu Mono","DejaVu Sans Mono",Menlo,monospace;
+    --sans:system-ui,"Segoe UI",Ubuntu,"Noto Sans",ui-sans-serif,sans-serif;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f3f5fa; --panel:#ffffff; --field:#ffffff; --line:#d5dbe8; --hover:#e9edf6;
+      --txt:#16203a; --soft:#33405e; --muted:#64708c; --accent:#0891b2; --on-accent:#ffffff;
+      --green:#059669; --red:#dc2626; --amber:#b45309; }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 var(--sans);
+       display:flex;flex-direction:column}
+  button,input,textarea,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;
+         border-bottom:1px solid var(--line);background:var(--panel)}
+  .brand{font-weight:700;letter-spacing:.2px;white-space:nowrap}
+  .brand span{color:var(--accent);font-family:var(--mono)}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:3px 11px;border-radius:99px;
+        border:1px solid var(--line);font-size:13px;font-weight:600;white-space:nowrap;
+        font-variant-numeric:tabular-nums}
+  .pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+  .pill.running i{animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:.2}}
+  @media (prefers-reduced-motion: reduce){.pill.running i{animation:none}}
+  .s-idle{color:var(--muted)} .s-running{color:var(--accent)} .s-done{color:var(--green)}
+  .s-failed,.s-error{color:var(--red)} .s-stopped{color:var(--amber)}
+  #activity{flex:1;min-width:0;color:var(--soft);font-size:14px;white-space:nowrap;
+            overflow:hidden;text-overflow:ellipsis}
+  #meta{color:var(--muted);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+  .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 14px;
+       font-weight:600;font-size:14px}
+  .btn:hover{background:var(--hover)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+  .btn.danger{color:var(--red);border-color:var(--red)}
+  .btn.ghost{border-color:transparent;background:none;color:var(--muted);padding:4px 8px}
+  .btn.ghost:hover{color:var(--txt);background:var(--hover)}
+  .btn:disabled{opacity:.45;cursor:default}
+
+  .composer{display:flex;gap:10px;padding:14px 20px 0;max-width:1100px;width:100%;margin:0 auto}
+  .composer input{flex:1;min-width:0;background:var(--field);border:1px solid var(--line);
+                  border-radius:9px;padding:10px 14px}
+  .composer input:focus{border-color:var(--accent);outline:none}
+  .composer .seg{flex:none}
+  .composer .seg button{padding:9px 13px;white-space:nowrap}
+
+  nav{display:flex;gap:2px;padding:12px 20px 0;max-width:1100px;width:100%;margin:0 auto;
+      border-bottom:1px solid var(--line);overflow-x:auto}
+  nav button{background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;
+             color:var(--muted);font-weight:600;white-space:nowrap}
+  nav button:hover{color:var(--txt)}
+  nav button[aria-selected=true]{color:var(--txt);border-bottom-color:var(--accent)}
+  nav .count{font-size:12px;color:var(--muted);margin-left:5px;font-variant-numeric:tabular-nums}
+
+  main{flex:1;min-height:0;overflow:auto;padding:18px 20px 40px;scrollbar-gutter:stable both-edges}
+  .tab{max-width:1100px;margin:0 auto}
+  .tab[hidden]{display:none}
+  .bar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .bar .grow{flex:1}
+  .chip{border:1px solid var(--line);background:none;border-radius:99px;padding:4px 13px;
+        font-size:13px;font-weight:600;color:var(--muted)}
+  .chip[aria-pressed=true]{background:var(--hover);color:var(--txt);border-color:var(--muted)}
+  .empty{color:var(--muted);text-align:center;padding:56px 20px;border:1px dashed var(--line);
+         border-radius:12px}
+  .empty b{display:block;color:var(--soft);margin-bottom:4px}
+
+  /* observações */
+  .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--muted);
+        border-radius:10px;padding:14px 18px;margin-bottom:12px}
+  .note.resultado{border-left-color:var(--green)}
+  .note.insight{border-left-color:var(--amber)}
+  .note.observacao{border-left-color:var(--accent)}
+  .note-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .kind{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+  .resultado .kind{color:var(--green)} .insight .kind{color:var(--amber)}
+  .observacao .kind{color:var(--accent)}
+  .note h3{margin:0;font-size:16px;flex:1;min-width:0;overflow-wrap:anywhere}
+  .note time,.note .ask{color:var(--muted);font-size:12.5px;white-space:nowrap}
+  .note .ask{white-space:normal;margin-top:8px;overflow-wrap:anywhere}
+  .md{color:var(--soft);overflow-wrap:anywhere}
+  .md>:first-child{margin-top:0} .md>:last-child{margin-bottom:0}
+  .md p,.md ul,.md ol,.md pre,.md table,.md blockquote{margin:8px 0}
+  .md h4{margin:14px 0 4px;font-size:15px;color:var(--txt)}
+  .md ul,.md ol{padding-left:22px}
+  .md code{font-family:var(--mono);font-size:.9em;background:var(--field);
+           border:1px solid var(--line);border-radius:5px;padding:0 4px}
+  .md pre{background:var(--field);border:1px solid var(--line);border-radius:8px;
+          padding:10px 12px;overflow-x:auto}
+  .md pre code{border:0;padding:0;background:none}
+  .md a{color:var(--accent)}
+  .md blockquote{border-left:3px solid var(--line);padding-left:12px;color:var(--muted)}
+  .md .scroll{overflow-x:auto}
+  .md table{border-collapse:collapse;font-size:14px}
+  .md th,.md td{border:1px solid var(--line);padding:4px 10px;text-align:left}
+  .md th{color:var(--txt);background:var(--field)}
+
+  /* atividade */
+  #log{background:var(--field);border:1px solid var(--line);border-radius:10px;
+       padding:12px 16px;font:13px/1.55 var(--mono);height:calc(100vh - 250px);min-height:260px;
+       overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+  #log div{margin:1px 0}
+  .e-user{color:var(--accent);font-weight:700;margin:12px 0 5px !important}
+  .e-user:first-child{margin-top:0 !important}
+  .e-tool::before{content:"● ";color:var(--green)}
+  .e-result,.e-warn{color:var(--muted);padding-left:34px;text-indent:-18px}
+  .e-warn{color:var(--amber)}
+  .e-text{color:var(--soft);font-family:var(--sans);font-size:14px;margin:5px 0 !important}
+  .e-info{color:var(--muted)} .e-note{color:var(--accent)}
+  .e-done{color:var(--green)} .e-error,.e-fail{color:var(--red)} .e-stop{color:var(--amber)}
+
+  /* tela */
+  #shot{display:block;max-width:100%;border:1px solid var(--line);border-radius:10px}
+  .cap{color:var(--muted);font-size:13px;margin:0 0 10px}
+
+  /* histórico */
+  .run{display:grid;grid-template-columns:108px 1fr auto;gap:4px 16px;padding:12px 4px;
+       border-bottom:1px solid var(--line);align-items:baseline}
+  .run .when,.run .nums{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .run .what{min-width:0;overflow-wrap:anywhere}
+  .run .sum{grid-column:2 / 4;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+  .tag{font-size:12px;font-weight:700;margin-right:8px}
+  .again{margin-left:6px}
+
+  /* configurações */
+  .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;
+       padding:14px 4px;border-bottom:1px solid var(--line);align-items:center}
+  .set label{font-weight:600}
+  .set .only{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid var(--line);
+       border-radius:99px;font-size:11.5px;font-weight:600;color:var(--muted);vertical-align:1px}
+  .set.off label,.set.off .ctl{opacity:.5}
+  .agent-tag{font-size:12px;font-weight:700;margin-right:8px;color:var(--muted)}
+  .ok{color:var(--green)} .missing{color:var(--amber)}
+  .set small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+  .set .ctl{display:flex;justify-content:flex-end}
+  .set input[type=number],.set input[type=text],.set textarea,.set select{
+       width:340px;max-width:100%;background:var(--field);border:1px solid var(--line);
+       border-radius:8px;padding:8px 11px}
+  .set input[type=number]{width:120px;font-variant-numeric:tabular-nums}
+  .set textarea{min-height:96px;resize:vertical}
+  .seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;background:none;padding:7px 12px;font-size:14px;color:var(--muted);
+              font-weight:600}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+  .switch{position:relative;width:46px;height:26px;border-radius:99px;border:1px solid var(--line);
+          background:var(--field);padding:0}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;
+          border-radius:50%;background:var(--muted);transition:left .12s}
+  .switch[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+  .switch[aria-checked=true]::after{left:23px;background:var(--on-accent)}
+  dl.info{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:22px 4px 0;
+          font-size:14px;color:var(--muted)}
+  dl.info dd{margin:0;color:var(--soft);overflow-wrap:anywhere}
+  .warn-box{border:1px solid var(--amber);color:var(--amber);border-radius:10px;
+            padding:10px 14px;margin:18px 4px 0;font-size:14px}
+
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);
+         border:1px solid var(--line);border-radius:9px;padding:8px 16px;font-size:14px;
+         opacity:0;pointer-events:none;transition:opacity .15s}
+  #toast.on{opacity:1}
+  #toast.bad{border-color:var(--red);color:var(--red)}
+
+  @media (max-width:720px){
+    header{flex-wrap:wrap;padding:10px 14px} #meta{display:none}
+    #activity{order:5;flex-basis:100%}
+    .composer,nav{padding-left:14px;padding-right:14px} main{padding:14px 14px 32px}
+    .composer{flex-wrap:wrap} .composer input{flex-basis:100%}
+    .set{grid-template-columns:1fr} .set .ctl{justify-content:flex-start}
+    .set input[type=text],.set textarea{width:100%}
+    .run{grid-template-columns:1fr auto} .run .when{grid-column:1 / 3}
+    .run .sum{grid-column:1 / 3}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span>&gt;_</span> Remote Interface</div>
+  <span id="pill" class="pill s-idle"><i></i><span id="state">Conectando…</span></span>
+  <div id="activity"></div>
+  <div id="meta"></div>
+  <button id="stop" class="btn danger" hidden>Parar</button>
+</header>
+
+<form class="composer" id="composer">
+  <input id="prompt" autocomplete="off" placeholder="Peça algo ao agente (o mesmo que o campo na tela do computador)">
+  <div class="seg" id="agent-pick" role="group" aria-label="Agente que executa o pedido"></div>
+  <button class="btn primary" id="send">Enviar</button>
+</form>
+
+<nav role="tablist">
+  <button role="tab" data-tab="notes" aria-selected="true">Observações<span class="count" id="n-notes"></span></button>
+  <button role="tab" data-tab="activity" aria-selected="false">Atividade</button>
+  <button role="tab" data-tab="screen" aria-selected="false">Tela</button>
+  <button role="tab" data-tab="history" aria-selected="false">Histórico<span class="count" id="n-history"></span></button>
+  <button role="tab" data-tab="settings" aria-selected="false">Configurações</button>
+</nav>
+
+<main>
+  <section class="tab" id="tab-notes">
+    <div class="bar">
+      <button class="chip" data-kind="" aria-pressed="true">Todas</button>
+      <button class="chip" data-kind="resultado" aria-pressed="false">Resultados</button>
+      <button class="chip" data-kind="insight" aria-pressed="false">Insights</button>
+      <button class="chip" data-kind="observacao" aria-pressed="false">Observações</button>
+      <span class="grow"></span>
+      <button class="btn ghost" id="clear-notes">Limpar tudo</button>
+    </div>
+    <div id="notes"></div>
+  </section>
+
+  <section class="tab" id="tab-activity" hidden>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+  <section class="tab" id="tab-screen" hidden>
+    <p class="cap" id="shot-cap"></p>
+    <img id="shot" alt="Último screenshot visto pelo agente" hidden>
+    <div class="empty" id="shot-empty"><b>Nenhum screenshot ainda</b>Aqui aparece a última imagem da tela que o agente viu.</div>
+  </section>
+
+  <section class="tab" id="tab-history" hidden>
+    <div class="bar"><span class="grow"></span>
+      <button class="btn ghost" id="clear-history">Limpar histórico</button></div>
+    <div id="history"></div>
+  </section>
+
+  <section class="tab" id="tab-settings" hidden>
+    <div id="settings"></div>
+    <div id="problem"></div>
+    <dl class="info" id="info"></dl>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const TOKEN = "__RI_TOKEN__";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const STATES = {idle:"Pronto", running:"Executando", done:"Concluído",
+                failed:"Não concluído", stopped:"Interrompido", error:"Erro"};
+const KINDS = {resultado:"Resultado", insight:"Insight", observacao:"Observação"};
+const S = {since:0, settings_rev:-1, notes_rev:-1, history_rev:-1, shot_rev:-1,
+           schema:null, settings:{}, notes:[], history:[], filter:"", status:null, agents:[]};
+const agentLabel = name => {
+  const spec = S.schema && S.schema.find(x => x.key === "agent");
+  const hit = spec && spec.choices.find(c => c[0] === name);
+  return hit ? hit[1] : (name || "agente");
+};
+
+async function api(path, body){
+  const opt = {headers:{"X-RI-Token":TOKEN}};
+  if (body !== undefined){
+    opt.method = "POST"; opt.body = JSON.stringify(body);
+    opt.headers["Content-Type"] = "application/json";
+  }
+  const r = await fetch(path, opt);
+  if (r.status === 401 || r.status === 403){      // login expirou ou o app reiniciou
+    setTimeout(() => location.reload(), 1500); throw new Error("recarregando");
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ("erro " + r.status));
+  return data;
+}
+
+let toastTimer;
+function toast(msg, bad){
+  const t = $("toast");
+  t.textContent = msg; t.className = "on" + (bad ? " bad" : "");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "", bad ? 4000 : 1400);
+}
+
+const fmtTime = ts => new Date(ts * 1000).toLocaleString("pt-BR",
+  {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+const fmtDur = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
+/* ---------- Markdown mínimo (escapa tudo antes; só gera as tags abaixo) ---------- */
+function inline(s){
+  const codes = [];
+  s = esc(s).replace(/`([^`\n]+)`/g, (m, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+       .replace(/(^|[\s(])\*([^*\s][^*\n]*)\*/g, "$1<em>$2</em>")
+       .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+                '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => "<code>" + codes[+i] + "</code>");
+}
+function md(src){
+  const lines = String(src).replace(/\r/g, "").split("\n");
+  const out = []; let i = 0;
+  const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+  while (i < lines.length){
+    const l = lines[i];
+    if (/^\s*```/.test(l)){
+      const buf = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
+      i++; out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); continue;
+    }
+    if (!l.trim()){ i++; continue; }
+    let m;
+    if ((m = /^\s*#{1,6}\s+(.*)$/.exec(l))){ out.push("<h4>" + inline(m[1]) + "</h4>"); i++; continue; }
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])){
+      let h = "<div class='scroll'><table><thead><tr>" + cells(l).map(c => "<th>" + inline(c) + "</th>").join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]))
+        h += "<tr>" + cells(lines[i++]).map(c => "<td>" + inline(c) + "</td>").join("") + "</tr>";
+      out.push(h + "</tbody></table></div>"); continue;
+    }
+    const isUl = x => /^\s*[-*•]\s+/.test(x), isOl = x => /^\s*\d+[.)]\s+/.test(x);
+    if (isUl(l) || isOl(l)){
+      const ol = isOl(l), test = ol ? isOl : isUl, items = [];
+      while (i < lines.length && (test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))){
+        if (test(lines[i])) items.push(lines[i].replace(/^\s*([-*•]|\d+[.)])\s+/, ""));
+        else items[items.length - 1] += " " + lines[i].trim();
+        i++;
+      }
+      out.push((ol ? "<ol>" : "<ul>") + items.map(x => "<li>" + inline(x) + "</li>").join("") + (ol ? "</ol>" : "</ul>"));
+      continue;
+    }
+    if (/^\s*>/.test(l)){
+      const buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push("<blockquote>" + buf.map(inline).join("<br>") + "</blockquote>"); continue;
+    }
+    const buf = [];
+    while (i < lines.length && lines[i].trim() && !/^\s*(```|#{1,6}\s|>|[-*•]\s|\d+[.)]\s|\|.*\|\s*$)/.test(lines[i]))
+      buf.push(lines[i++]);
+    if (!buf.length) buf.push(lines[i++]);
+    out.push("<p>" + buf.map(inline).join("<br>") + "</p>");
+  }
+  return out.join("");
+}
+
+/* ---------- abas ---------- */
+function showTab(name){
+  const tabs = [...document.querySelectorAll("nav button")];
+  if (!tabs.some(b => b.dataset.tab === name)) name = "notes";
+  tabs.forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(t => t.hidden = t.id !== "tab-" + name);
+  if (name === "activity") $("log").scrollTop = $("log").scrollHeight;
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  history.replaceState(null, "", "#" + b.dataset.tab); showTab(b.dataset.tab);
+});
+showTab(location.hash.slice(1));                 // #activity, #settings... abre direto na aba
+
+/* ---------- cabeçalho / pedido ---------- */
+function renderStatus(st){
+  S.status = st;
+  $("pill").className = "pill s-" + st.state + (st.running ? " running" : "");
+  let label = STATES[st.state] || st.state;
+  if (st.started) label += " " + fmtDur((st.ended || Date.now() / 1000) - st.started);
+  $("state").textContent = label;
+  $("activity").textContent = (!st.running && st.summary) ? st.summary : st.activity;
+  const meta = [];
+  if (st.started && st.agent_label) meta.push(st.agent_label);
+  if (st.round > 1) meta.push("rodada " + st.round);
+  if (st.turns) meta.push(st.turns + " turnos");
+  if (st.cost) meta.push("US$ " + st.cost.toFixed(2));
+  if (st.model) meta.push(st.model);
+  $("meta").textContent = meta.join(" · ");
+  $("stop").hidden = !st.running;
+  $("send").disabled = st.running;
+}
+$("stop").onclick = () => api("/api/stop", {}).catch(e => toast(e.message, true));
+$("composer").onsubmit = async ev => {
+  ev.preventDefault();
+  const p = $("prompt").value.trim();
+  if (!p || (S.status && S.status.running)) return;
+  try { await api("/api/run", {prompt:p}); $("prompt").value = ""; poll(); }
+  catch (e) { toast(e.message, true); }
+};
+
+/* ---------- observações ---------- */
+function renderNotes(){
+  const list = S.notes.filter(n => !S.filter || n.kind === S.filter).slice().reverse();
+  $("n-notes").textContent = S.notes.length || "";
+  $("clear-notes").hidden = !S.notes.length;
+  if (!list.length){
+    $("notes").innerHTML = S.notes.length
+      ? '<div class="empty">Nenhuma nota deste tipo.</div>'
+      : '<div class="empty"><b>Nenhuma observação ainda</b>Durante um pedido, o agente escreve aqui o que constatou, os resultados e os insights.</div>';
+    return;
+  }
+  $("notes").innerHTML = list.map(n =>
+    '<article class="note ' + esc(n.kind) + '"><div class="note-head">' +
+    '<span class="kind">' + (KINDS[n.kind] || "Nota") + '</span>' +
+    '<h3>' + esc(n.title || "") + '</h3><time>' + fmtTime(n.ts) + '</time>' +
+    '<button class="btn ghost" data-del="' + esc(n.id) + '" aria-label="Excluir nota">✕</button></div>' +
+    '<div class="md">' + md(n.text) + '</div>' +
+    (n.prompt ? '<div class="ask">Pedido: ' + esc(n.prompt) + '</div>' : '') + '</article>').join("");
+}
+$("notes").onclick = ev => {
+  const b = ev.target.closest("[data-del]");
+  if (b) api("/api/notes/delete", {id:b.dataset.del}).then(poll).catch(e => toast(e.message, true));
+};
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  S.filter = c.dataset.kind;
+  document.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === c));
+  renderNotes();
+});
+$("clear-notes").onclick = () => {
+  if (confirm("Excluir todas as observações?"))
+    api("/api/notes/delete", {all:true}).then(poll).catch(e => toast(e.message, true));
+};
+
+/* ---------- atividade ---------- */
+const PREFIX = {user:"> ", result:"⎿ ", warn:"⎿ ", note:"✎ ", done:"✔ Concluído: ",
+                fail:"✖ Não concluído: ", error:"✖ ", stop:"■ "};
+function appendEvents(events){
+  const log = $("log");
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  for (const ev of events){
+    const d = document.createElement("div");
+    d.className = "e-" + ev.kind;
+    d.textContent = (PREFIX[ev.kind] || "") + ev.text;
+    log.appendChild(d);
+  }
+  while (log.childNodes.length > 3000) log.removeChild(log.firstChild);
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+/* ---------- histórico ---------- */
+function renderHistory(){
+  $("n-history").textContent = S.history.length || "";
+  $("clear-history").hidden = !S.history.length;
+  if (!S.history.length){
+    $("history").innerHTML = '<div class="empty"><b>Nenhum pedido ainda</b>Os pedidos executados ficam listados aqui.</div>';
+    return;
+  }
+  $("history").innerHTML = S.history.slice().reverse().map((h, i) => {
+    const nums = [fmtDur(h.ended - h.started)];
+    if (h.turns) nums.push(h.turns + " turnos");
+    if (h.cost) nums.push("US$ " + h.cost.toFixed(2));
+    return '<div class="run"><span class="when">' + fmtTime(h.started) + '</span>' +
+      '<span class="what"><span class="tag s-' + esc(h.status) + '">' + (STATES[h.status] || esc(h.status)) + '</span>' +
+      (h.agent ? '<span class="agent-tag">' + esc(agentLabel(h.agent)) + '</span>' : '') +
+      esc(h.prompt) + '<button class="btn ghost again" data-again="' + i + '" title="Colocar no campo de pedido">↻</button></span>' +
+      '<span class="nums">' + nums.join(" · ") + '</span>' +
+      (h.summary ? '<span class="sum">' + esc(h.summary) + '</span>' : '') + '</div>';
+  }).join("");
+}
+$("history").onclick = ev => {
+  const b = ev.target.closest("[data-again]");
+  if (!b) return;
+  $("prompt").value = S.history.slice().reverse()[+b.dataset.again].prompt;
+  $("prompt").focus();
+};
+$("clear-history").onclick = () => {
+  if (confirm("Limpar o histórico de pedidos?"))
+    api("/api/history/clear", {}).then(poll).catch(e => toast(e.message, true));
+};
+
+/* ---------- configurações ---------- */
+async function save(key, value){
+  try {
+    const r = await api("/api/settings", {[key]: value});
+    S.settings[key] = r.settings[key];
+    showSetting(key); if (key === "agent") showAgent(); toast("Salvo");
+  } catch (e) { toast(e.message, true); showSetting(key); }
+}
+function buildSettings(){
+  const root = $("settings"); root.innerHTML = "";
+  for (const s of S.schema){
+    const row = document.createElement("div"); row.className = "set";
+    const id = "set-" + s.key;
+    row.dataset.agent = s.agent || "";
+    row.innerHTML = '<label for="' + id + '">' + esc(s.label) +
+      (s.agent ? '<span class="only">só ' + esc(agentLabel(s.agent)) + '</span>' : '') +
+      '<small>' + esc(s.help || "") + '</small></label><div class="ctl"></div>';
+    const ctl = row.lastChild; let el;
+    if (s.type === "choice"){
+      el = document.createElement("div"); el.className = "seg"; el.setAttribute("role", "group");
+      for (const [v, label] of s.choices){
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = label; b.dataset.v = v;
+        b.onclick = () => save(s.key, v); el.appendChild(b);
+      }
+    } else if (s.type === "bool"){
+      el = document.createElement("button"); el.type = "button"; el.className = "switch";
+      el.setAttribute("role", "switch");
+      el.onclick = () => save(s.key, el.getAttribute("aria-checked") !== "true");
+    } else if (s.type === "text"){
+      el = document.createElement(s.multiline ? "textarea" : "input");
+      if (!s.multiline) el.type = "text";
+      el.onchange = () => save(s.key, el.value);
+    } else {
+      el = document.createElement("input"); el.type = "number";
+      el.min = s.min; el.max = s.max; el.step = s.step || 1;
+      el.onchange = () => save(s.key, el.value);
+    }
+    el.id = id; ctl.appendChild(el); root.appendChild(row);
+  }
+  const pick = $("agent-pick"); pick.innerHTML = "";
+  for (const [v, label] of S.schema.find(x => x.key === "agent").choices){
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.v = v;
+    b.onclick = () => save("agent", v); pick.appendChild(b);
+  }
+}
+/* o agente escolhido: seletor do compositor, dica do campo e linhas que não se aplicam */
+function showAgent(){
+  const cur = S.settings.agent;
+  $("agent-pick").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === cur));
+  $("prompt").placeholder = "Peça algo ao " + agentLabel(cur) + " (o mesmo que o campo na tela do computador)";
+  document.querySelectorAll("#settings .set").forEach(r => {
+    const off = !!r.dataset.agent && r.dataset.agent !== cur;
+    r.classList.toggle("off", off);
+    r.title = off ? "Só vale quando o agente é o " + agentLabel(r.dataset.agent) : "";
+  });
+}
+function showSetting(key){
+  const s = S.schema.find(x => x.key === key), el = $("set-" + key), v = S.settings[key];
+  if (!s || !el) return;
+  if (s.type === "choice")
+    el.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  else if (s.type === "bool") el.setAttribute("aria-checked", !!v);
+  else if (document.activeElement !== el) el.value = v;      // não atropela quem está digitando
+}
+function renderInfo(info){
+  S.agents = info.agents || [];
+  const rows = S.agents.map(a => [a.label, a.available
+    ? '<span class="ok">instalado</span> · ' + esc(a.path)
+    : '<span class="missing">não encontrado</span> · comando <code>' + esc(a.binary) + '</code> — ' +
+      '<a href="' + esc(a.docs) + '" target="_blank" rel="noopener noreferrer">como instalar</a>']);
+  $("info").innerHTML = rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>").join("") + [
+    ["Sistema", info.os],
+    ["Tela e entrada", info.backend + (info.monitors ? " · " + info.monitors + " monitor(es)" : "")],
+    ["Parada por Enter/Espaço", info.stop],
+    ["Dados", info.data_dir],
+  ].map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("");
+  $("problem").innerHTML = info.problem ? '<div class="warn-box">' + esc(info.problem) + '</div>' : "";
+}
+
+/* ---------- atualização ---------- */
+let polling = false, failures = 0;
+async function poll(){
+  if (polling) return;
+  polling = true;
+  try {
+    const q = new URLSearchParams({since:S.since, settings_rev:S.settings_rev,
+                                   notes_rev:S.notes_rev, history_rev:S.history_rev});
+    const d = await api("/api/state?" + q);
+    failures = 0;
+    if (d.schema){ S.schema = d.schema; buildSettings(); }
+    if (d.info) renderInfo(d.info);
+    if (d.settings){ S.settings = d.settings; S.schema.forEach(s => showSetting(s.key)); showAgent(); }
+    S.settings_rev = d.settings_rev;
+    if (d.notes){ S.notes = d.notes; renderNotes(); }
+    S.notes_rev = d.notes_rev;
+    if (d.history){ S.history = d.history; renderHistory(); }
+    S.history_rev = d.history_rev;
+    if (d.events.length) appendEvents(d.events);
+    S.since = d.next;
+    if (d.shot_rev !== S.shot_rev){
+      S.shot_rev = d.shot_rev;
+      if (d.shot_rev > 0){
+        $("shot").src = "/api/shot?k=" + encodeURIComponent(TOKEN) + "&r=" + d.shot_rev;
+        $("shot").hidden = false; $("shot-empty").hidden = true;
+        $("shot-cap").textContent = "O que o agente viu por último · " + new Date().toLocaleTimeString("pt-BR");
+      }
+    }
+    renderStatus(d.status);
+  } catch (e) {
+    if (++failures >= 3){
+      $("pill").className = "pill s-error"; $("state").textContent = "Sem conexão";
+      $("activity").textContent = "O main.py não está respondendo.";
+    }
+  } finally { polling = false; }
+}
+poll();
+setInterval(poll, 800);
+</script>
+</body>
+</html>

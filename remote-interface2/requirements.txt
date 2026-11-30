@@ -1,0 +1,19 @@
+# Remote Interface 2 — as mesmas bibliotecas no Windows e no Linux.
+#   pip install -r requirements.txt
+
+aiohttp>=3.9        # site local + API da ferramenta do agente
+numpy>=1.24         # quadros de tela
+pillow>=10.0        # redimensionar e gravar os screenshots (PNG)
+mss>=9.0            # captura de tela
+pyautogui>=0.9.54   # mouse, teclas e atalhos
+pyperclip>=1.8      # área de transferência (texto que o teclado não digita)
+psutil>=5.9         # matar o agente e tudo o que ele iniciou (árvore de processos)
+# Enter/Espaço globais para parar. No Linux o app lê o teclado direto do kernel
+# (grupo `input`) e o pynput é opcional — lá ele depende do `evdev`, que o pip
+# compila (pede build-essential e python3-dev). Para usá-lo no Xorg: pip install pynput
+pynput>=1.7.6; sys_platform != "linux"
+
+# O Tk (tkinter) vem com o Python no Windows; no Ubuntu: sudo apt install python3-tk
+# Só no Ubuntu/GNOME em sessão Wayland (o padrão), pacotes do sistema para a tela:
+#   sudo apt install python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-pipewire wl-clipboard
+# Em sessão Xorg, para a área de transferência:  sudo apt install xclip
